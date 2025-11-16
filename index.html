@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Game Menjodohkan Excel</title>
+    <!-- Memuat Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Menggunakan font Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Style untuk kartu */
+        .card {
+            width: 100px;
+            height: 100px;
+            perspective: 1000px;
+            cursor: pointer;
+        }
+        @media (max-width: 640px) {
+            .card {
+                width: 75px;
+                height: 75px;
+            }
+        }
+        .card-inner {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            transition: transform 0.6s;
+            transform-style: preserve-3d;
+        }
+        /* Style untuk kartu yang terbalik */
+        .card.flipped .card-inner {
+            transform: rotateY(180deg);
+        }
+        .card-front, .card-back {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            -webkit-backface-visibility: hidden;
+            backface-visibility: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 0.5rem; /* rounded-lg */
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06); /* shadow-md */
+        }
+        /* Depan kartu (tersembunyi) */
+        .card-front {
+            background-color: #107C41; /* Warna hijau Excel */
+            color: white;
+            font-size: 2.5rem;
+            font-weight: 700;
+        }
+        /* Belakang kartu (terlihat) */
+        .card-back {
+            background-color: #FFFFFF; /* bg-white */
+            color: #1F2937; /* text-gray-800 */
+            transform: rotateY(180deg);
+            font-size: 0.9rem; /* Sedikit dibesarkan */
+            font-weight: 600;
+            text-align: center;
+            padding: 4px;
+            /* Memastikan SVG atau teks pas di tengah */
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        /* Style untuk kartu yang sudah cocok */
+        .card.matched {
+            opacity: 0.5;
+            cursor: default;
+        }
+
+        /* --- STYLE MODAL BARU --- */
+        /* Latar belakang overlay */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: rgba(0, 0, 0, 0.5);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 50;
+            /* Transisi untuk fade-in */
+            opacity: 0;
+            transition: opacity 0.3s ease;
+            pointer-events: none; /* Awalnya tidak bisa diklik */
+        }
+        /* Tampilkan modal */
+        .modal-overlay:not(.hidden) {
+            opacity: 1;
+            pointer-events: auto; /* Bisa diklik saat terlihat */
+        }
+        /* Konten modal */
+        .modal-content {
+            background-color: white;
+            padding: 1.5rem; /* p-6 */
+            border-radius: 0.75rem; /* rounded-xl */
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05); /* shadow-lg */
+            width: 90%;
+            max-width: 400px; /* max-w-sm */
+            /* Transisi untuk pop-up */
+            transform: scale(0.95);
+            transition: transform 0.3s ease;
+        }
+        .modal-overlay:not(.hidden) .modal-content {
+            transform: scale(1);
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen flex flex-col items-center justify-center p-4">
+
+    <!-- ===== INSTRUCTIONS CONTAINER BARU ===== -->
+    <div id="instructions-container" class="bg-white p-10 md:p-15 rounded-xl shadow-lg w-full max-w-lg">
+        <h1 class="text-2xl md:text-3xl font-bold text-center text-green-800 mb-4">Selamat Datang!</h1>
+        <p class="text-gray-700 mb-2 text-left">Ini adalah game menjodohkan kartu bertema Excel. Uji ingatan Anda!</p>
+        
+        <h2 class="text-lg font-semibold text-gray-800 mt-4 mb-2 text-left">Cara Bermain:</h2>
+        <ul class="list-disc list-inside text-left text-gray-700 space-y-1 mb-6">
+            <li>Nanti Anda akan diberi waktu untuk <b>melihat (preview)</b> semua kartu.</li>
+            <li>Hafalkan posisi kartu-kartu yang sama.</li>
+            <li>Klik tombol <b>"Mulai"</b> untuk membalik semua kartu (menutupnya).</li>
+            <li>Klik dua kartu untuk melihat isinya.</li>
+            <li>Jika cocok, Anda akan mendapat poin dan penjelasan.</li>
+            <li>Jika salah, kartu akan tertutup kembali setelah 2 detik.</li>
+            <li>Temukan semua 8 pasangan untuk menang!</li>
+        </ul>
+        <button id="show-game-button" class="mt-4 w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-lg transition duration-200">
+            Mulai Permainan
+        </button>
+    </div>
+
+    <!-- ===== GAME CONTAINER (YANG SUDAH ADA) ===== -->
+    <!-- DIUBAH: Diberi ID 'game-container' dan kelas 'hidden' -->
+    <div id="game-container" class="hidden bg-white p-6 md:p-8 rounded-xl shadow-lg w-full max-w-lg">
+        <h1 class="text-2xl md:text-3xl font-bold text-center text-green-800 mb-2">Game Menjodohkan Excel</h1>
+        <p class="text-center text-gray-600 mb-4">Hafalkan kartu di bawah! Klik "Mulai" jika siap.</p>
+
+        <!-- Info Game -->
+        <div class="flex justify-around mb-4 text-lg">
+            <div>
+                <span class="font-semibold">Langkah: </span>
+                <span id="moves-count" class="font-bold text-green-700">0</span>
+            </div>
+            <div>
+                <span class="font-semibold">Pasangan: </span>
+                <span id="matches-count" class="font-bold text-green-700">0</span>
+            </div>
+        </div>
+
+        <!-- Papan Permainan -->
+        <div id="game-board" class="grid grid-cols-4 gap-3 sm:gap-4 justify-items-center">
+            <!-- Kartu akan dibuat oleh JavaScript -->
+        </div>
+
+        <!-- Tombol Mulai Ulang -->
+        <!-- DIUBAH: Tombol Mulai ditambahkan, Tombol Mulai Ulang disembunyikan awalnya -->
+        <button id="start-button" class="mt-6 w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-lg transition duration-200">
+            Mulai
+        </button>
+        <button id="restart-button" class="hidden mt-6 w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-4 rounded-lg transition duration-200">
+            Mulai Ulang
+        </button>
+
+        <!-- Pesan Kemenangan (tersembunyi) -->
+        <div id="win-message" class="hidden text-center mt-4">
+            <h2 class="text-2xl font-bold text-green-700">Selamat, Kamu Menang!</h2>
+            <p class="text-gray-700">Kamu menyelesaikan dalam <span id="final-moves" class="font-bold">0</span> langkah.</p>
+        </div>
+    </div>
+
+    <!-- --- MODAL BARU UNTUK PESAN --- -->
+    <div id="message-modal" class="modal-overlay hidden">
+        <div class="modal-content text-center">
+            <h2 id="modal-title" class="text-2xl font-bold mb-3">Judul Pesan</h2>
+            <p id="modal-description" class="text-gray-700 mb-5">Deskripsi akan muncul di sini.</p>
+            <button id="modal-close-button" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded-lg transition duration-200">
+                Lanjut!
+            </button>
+        </div>
+    </div>
+
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // Elemen DOM
+            // DIUBAH: Menambahkan elemen container baru
+            const instructionsContainer = document.getElementById('instructions-container');
+            const gameContainer = document.getElementById('game-container');
+            const showGameButton = document.getElementById('show-game-button');
+            const gameStatusText = document.querySelector('#game-container p'); // Teks di bawah judul game
+
+            const gameBoard = document.getElementById('game-board');
+            // DIUBAH: Menambahkan tombol start
+            const startButton = document.getElementById('start-button');
+            const restartButton = document.getElementById('restart-button');
+            const movesCountSpan = document.getElementById('moves-count');
+            const matchesCountSpan = document.getElementById('matches-count');
+            const winMessage = document.getElementById('win-message');
+            const finalMovesSpan = document.getElementById('final-moves');
+
+            // Elemen DOM Modal
+            const messageModal = document.getElementById('message-modal');
+            const modalTitle = document.getElementById('modal-title');
+            const modalDescription = document.getElementById('modal-description');
+            const modalCloseButton = document.getElementById('modal-close-button');
+
+            // --- BANK KARTU (DENGAN DESKRIPSI) ---
+            const masterExcelBank = [
+                // Teks
+                { id: 'sum', content: 'SUM', description: 'Fungsi untuk menjumlahkan angka dalam rentang sel.' },
+                { id: 'vlookup', content: 'VLOOKUP', description: 'Mencari nilai di kolom pertama tabel dan mengembalikan nilai di kolom lain.' },
+                { id: 'if', content: 'IF', description: 'Membuat perbandingan logis antara nilai dan mengembalikan hasil jika Benar atau Salah.' },
+                { id: 'pivot', content: 'PivotTable', description: 'Alat untuk meringkas, menganalisis, dan memfilter data dalam jumlah besar.' },
+                { id: 'average', content: 'AVERAGE', description: 'Menghitung nilai rata-rata (nilai tengah) dari sekumpulan angka.' },
+                { id: 'count', content: 'COUNT', description: 'Menghitung jumlah sel dalam rentang yang berisi angka.' },
+                { id: 'macro', content: 'Macro', description: 'Merekam dan mengotomatiskan serangkaian tugas yang berulang.' },
+                { id: 'rumus', content: 'Rumus', description: 'Ekspresi yang menghitung nilai sel, biasanya diawali dengan tanda =.' },
+                
+                // --- Ikon SVG Kustom (Lebih Mirip Ikon Excel) ---
+                { id: 'chart_icon', content: '<svg class="w-10 h-10" viewBox="0 0 24 24" fill="none" stroke="#1F2937" stroke-width="2"><rect x="4" y="12" width="4" height="6"></rect><rect x="10" y="8" width="4" height="10"></rect><rect x="16" y="4" width="4" height="14"></rect><line x1="2" y1="20" x2="22" y2="20"></line></svg>', description: 'Ikon Grafik Batang: Digunakan untuk memvisualisasikan perbandingan data.' },
+                { id: 'filter_icon', content: '<svg class="w-10 h-10" viewBox="0 0 24 24" fill="none" stroke="#1F2937" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 3 10 10 10 21 14 21 14 10 21 3 3 3"></polygon></svg>', description: 'Ikon Filter: Digunakan untuk menyaring data dan hanya menampilkan baris yang diinginkan.' },
+                { id: 'sum_icon', content: '<svg class="w-10 h-10" viewBox="0 0 24 24" fill="none" stroke="#1F2937" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 7H9.5C8 7 7 8 7 9.5v0C7 11 8 12 9.5 12h5C16 12 17 13 17 14.5v0c0 1.5-1 2.5-2.5 2.5H6"></path></svg>', description: 'Ikon AutoSum (Sigma): Menjumlahkan angka di baris atau kolom secara otomatis.' },
+                { id: 'cut_icon', content: '<svg class="w-10 h-10" viewBox="0 0 24 24" fill="none" stroke="#1F2937" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><line x1="8.5" y1="8.5" x2="15.5" y2="15.5"></line><line x1="8.5" y1="15.5" x2="15.5" y2="8.5"></line></svg>', description: 'Ikon Potong (Cut): Memindahkan data dari satu lokasi ke lokasi lain (Ctrl+X).' },
+                { id: 'copy_icon', content: '<svg class="w-10 h-10" viewBox="0 0 24 24" fill="none" stroke="#1F2937" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>', description: 'Ikon Salin (Copy): Menyalin data untuk diduplikasi di lokasi lain (Ctrl+C).' },
+                { id: 'paste_icon', content: '<svg class="w-10 h-10" viewBox="0 0 24 24" fill="none" stroke="#1F2937" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect></svg>', description: 'Ikon Tempel (Paste): Menempatkan data yang telah disalin atau dipotong (Ctrl+V).' },
+                { id: 'save_icon', content: '<svg class="w-10 h-10" viewBox="0 0 24 24" fill="none" stroke="#1F2937" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>', description: 'Ikon Simpan (Save): Menyimpan pekerjaan Anda ke dalam file (Ctrl+S).' },
+                { id: 'sort_icon', content: '<svg class="w-10 h-10" viewBox="0 0 24 24" fill="none" stroke="#1F2937" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="7" y2="12"></line><line x1="3" y1="6" x2="7" y2="6"></line><line x1="3" y1="18" x2="7" y2="18"></line><polyline points="10 15 13 18 16 15"></polyline><line x1="13" y1="6" x2="13" y2="18"></line><path d="M21 15h-5.5l2.5-3-2.5-3H21v6z"></path></svg>', description: 'Ikon Urutkan (Sort): Mengatur data dalam urutan (A-Z, Z-A, dll.).' },
+            ];
+
+            // Daftar pesan ejekan
+            const taunts = [
+                "Yaelah, salah! Coba lagi, Boss! 😝",
+                "Bukan yang itu... wlekkk 😝",
+                "Otaknya lagi loading ya? wkwkw😝",
+                "Waduh, beda tuh! huuuuu😝",
+                "Fokus, dong! Minum dulu gihhh 😝"
+            ];
+
+            // Variabel status game
+            let cards = [];
+            let flippedCards = [];
+            let matchedCards = [];
+            let moves = 0;
+            // DIUBAH: canFlip diatur ke false awalnya, untuk mode preview
+            let canFlip = false; 
+            let lastMatchWasIncorrect = false; // Status untuk modal
+
+            // Fungsi untuk mengacak array (Fisher-Yates shuffle)
+            function shuffleArray(array) {
+                for (let i = array.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [array[i], array[j]] = [array[j], array[i]];
+                }
+            }
+
+            // Fungsi untuk memulai game
+            function initializeGame() {
+                moves = 0;
+                cards = [];
+                matchedCards = [];
+                flippedCards = [];
+                // DIUBAH: canFlip diatur ke false untuk mode preview
+                canFlip = false;
+                gameBoard.innerHTML = '';
+                movesCountSpan.textContent = '0';
+                matchesCountSpan.textContent = '0';
+                winMessage.classList.add('hidden');
+                messageModal.classList.add('hidden'); // Sembunyikan modal juga
+
+                // DIUBAH: Tampilkan tombol Mulai, sembunyikan Mulai Ulang
+                startButton.classList.remove('hidden');
+                restartButton.classList.add('hidden');
+                gameStatusText.textContent = 'Hafalkan kartu di bawah! Klik "Mulai" jika siap.';
+
+                shuffleArray(masterExcelBank);
+                const selectedItems = masterExcelBank.slice(0, 8);
+                let cardData = [...selectedItems, ...selectedItems];
+                shuffleArray(cardData);
+
+                cardData.forEach((item, index) => {
+                    const card = document.createElement('div');
+                    card.className = 'card';
+                    card.dataset.item = item.id; 
+
+                    card.innerHTML = `
+                        <div class="card-inner">
+                            <div class="card-front">${index + 1}</div>
+                            <div class="card-back">${item.content}</div>
+                        </div>
+                    `;
+
+                    // DIUBAH: Tambahkan kelas 'flipped' agar kartu terbuka saat preview
+                    card.classList.add('flipped');
+                    card.addEventListener('click', () => onCardClick(card));
+                    gameBoard.appendChild(card);
+                    cards.push(card);
+                });
+            }
+
+            // --- FUNGSI BARU UNTUK MEMULAI GAME ---
+            function startGame() {
+                // Balikkan semua kartu
+                cards.forEach(card => card.classList.remove('flipped'));
+                
+                // Sembunyikan tombol Mulai, tampilkan Mulai Ulang
+                startButton.classList.add('hidden');
+                restartButton.classList.remove('hidden');
+                gameStatusText.textContent = 'Temukan kartu dengan istilah atau ikon Excel yang sama!';
+
+                // Izinkan pemain untuk mengklik kartu
+                canFlip = true;
+            }
+
+            // Fungsi saat kartu di-klik
+            function onCardClick(card) {
+                if (!canFlip || card.classList.contains('flipped') || card.classList.contains('matched') || flippedCards.length === 2) {
+                    return;
+                }
+
+                card.classList.add('flipped');
+                flippedCards.push(card);
+
+                if (flippedCards.length === 2) {
+                    moves++;
+                    movesCountSpan.textContent = moves;
+                    canFlip = false; // Kunci papan saat mengecek
+                    
+                    // --- PERUBAHAN DI SINI ---
+                    // Tunggu 2 detik sebelum mengecek kecocokan dan menampilkan modal
+                    setTimeout(checkForMatch, 1000);
+                }
+            }
+
+            // Fungsi untuk mengecek kecocokan
+            function checkForMatch() {
+                const [card1, card2] = flippedCards;
+                const item1 = card1.dataset.item;
+                const item2 = card2.dataset.item;
+
+                if (item1 === item2) {
+                    // --- JIKA COCOK ---
+                    lastMatchWasIncorrect = false;
+                    card1.classList.add('matched');
+                    card2.classList.add('matched');
+                    matchedCards.push(card1, card2);
+                    matchesCountSpan.textContent = matchedCards.length / 2;
+                    
+                    // Cari deskripsi
+                    const matchedItem = masterExcelBank.find(item => item.id === item1);
+                    const description = matchedItem ? matchedItem.description : "Deskripsi tidak ditemukan.";
+                    
+                    // Tampilkan modal sukses
+                    showModal(true, description);
+                    
+                    // Cek kemenangan (setelah modal ditutup)
+                } else {
+                    // --- JIKA TIDAK COCOK ---
+                    lastMatchWasIncorrect = true;
+                    // Ambil ejekan acak
+                    const randomTaunt = taunts[Math.floor(Math.random() * taunts.length)];
+                    
+                    // Tampilkan modal gagal
+                    showModal(false, randomTaunt);
+                }
+            }
+
+            // --- FUNGSI MODAL BARU ---
+
+            // Fungsi untuk menampilkan modal
+            function showModal(isCorrect, message) {
+                // Atur style berdasarkan benar atau salah
+                if (isCorrect) {
+                    modalTitle.textContent = "Benar!";
+                    modalTitle.className = "text-2xl font-bold mb-3 text-green-700";
+                    modalCloseButton.className = "w-full bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded-lg transition duration-200";
+                } else {
+                    modalTitle.textContent = "Salah!";
+                    modalTitle.className = "text-2xl font-bold mb-3 text-red-700";
+                    modalCloseButton.className = "w-full bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-4 rounded-lg transition duration-200";
+                }
+                
+                modalDescription.textContent = message;
+                messageModal.classList.remove('hidden');
+            }
+
+            // Fungsi untuk menyembunyikan modal (dipanggil oleh tombol tutup)
+            function hideModal() {
+                messageModal.classList.add('hidden');
+                
+                if (lastMatchWasIncorrect) {
+                    // Jika salah, balikkan kartu sekarang
+                    const [card1, card2] = flippedCards;
+                    card1.classList.remove('flipped');
+                    card2.classList.remove('flipped');
+                } else {
+                    // Jika benar, cek kemenangan
+                    checkGameWin();
+                }
+
+                // Reset dan buka kunci papan
+                flippedCards = []; 
+                canFlip = true; 
+            }
+
+            // Fungsi untuk mengecek kemenangan
+            function checkGameWin() {
+                if (matchedCards.length === cards.length) {
+                    finalMovesSpan.textContent = moves;
+                    winMessage.classList.remove('hidden');
+                }
+            }
+
+            // Event listener untuk tombol 'Mulai Ulang'
+            restartButton.addEventListener('click', initializeGame);
+
+            // Event listener untuk tombol 'Tutup' di modal
+            modalCloseButton.addEventListener('click', hideModal);
+
+            // DIUBAH: Tambahkan event listener untuk tombol Mulai yang baru
+            startButton.addEventListener('click', startGame);
+
+            // DIUBAH: Event listener utama untuk tombol "Mulai Permainan" (dari Instruksi ke Preview)
+            showGameButton.addEventListener('click', () => {
+                instructionsContainer.classList.add('hidden');
+                gameContainer.classList.remove('hidden');
+                
+                // Panggil initializeGame untuk pertama kali (memulai mode preview)
+                initializeGame();
+            });
+
+            // DIUBAH: Hapus pemanggilan initializeGame() dari sini.
+            // initializeGame();
+        });
+    </script>
+</body>
+</html>
